@@ -30,6 +30,10 @@ implied = round( tvl_usd
 
 TVL is the base. Seven-day growth is clamped and weighted gently. Age since the protocol was first listed is the best record of how long it has run with no token. The sector sets how much of TVL a governance token typically captures, and each chain past the first adds a share. No protocol name is special-cased.
 
+## Launch readiness
+
+Beside the value, each row gets a readiness call, `hot`, `warm` or `cold` with a score out of 100 and the reasons behind it: this week's growth, how long the protocol has run with no token, how many chains it counts on and how large its TVL is. It answers a different question from implied value: not what a launch is worth, but how soon a farm position is worth opening. The board filters on it, and each protocol's detail view lists its reasons.
+
 ## Run it
 
 ```sh
