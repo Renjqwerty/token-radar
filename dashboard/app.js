@@ -197,13 +197,15 @@
       el('div', { class: 'top-meta' },
         el('span', { text: 'Snapshot ' + DATA.as_of }),
         el('span', { text: 'DefiLlama protocol index' }),
-        el('span', { text: DATA.model_version + ' model' })
+        el('span', { text: DATA.model_version + ' model' }),
+        el('span', { class: 'live-dot', text: 'static, no network' })
       )
     );
   }
 
   function lede() {
     var top = DATA.rows[0];
+    var median = DATA.rows.length ? DATA.rows[Math.floor(DATA.rows.length / 2)].implied_value_usd : 0;
     return el('section', { class: 'lede' },
       el('div', { class: 'lede-copy' },
         el('p', { class: 'kicker', text: 'Pre-launch intelligence' }),
@@ -214,6 +216,7 @@
         el('div', { class: 'fact' }, el('span', { text: 'Watchlist covered' }), el('b', { text: DATA.watchlist_size + ' / ' + DATA.watchlist_size })),
         el('div', { class: 'fact' }, el('span', { text: 'Pre-token rows' }), el('b', { text: String(DATA.board_size) })),
         el('div', { class: 'fact' }, el('span', { text: 'Top implied value' }), el('b', { text: top ? fmtUsd(top.implied_value_usd) : 'n/a' })),
+        el('div', { class: 'fact' }, el('span', { text: 'Median row' }), el('b', { text: fmtUsd(median) })),
         el('div', { class: 'fact' }, el('span', { text: 'Live-token set aside' }), el('b', { text: String(DATA.live_size) }))
       )
     );
@@ -338,12 +341,22 @@
   function modelPanel() {
     var m = DATA.model;
     return el('section', { class: 'panel model' },
-      el('h2', { text: 'How implied value is computed' }),
+      el('div', { class: 'panel-head' },
+        el('h2', { text: 'How implied value is computed' }),
+        el('span', { class: 'pill', text: DATA.model_version })
+      ),
       el('p', { class: 'sub', text: 'Every row is scored by one function of the snapshot figures. No protocol name is special-cased, and no row is hand-picked.' }),
       el('div', { class: 'formula' },
         'implied = round( tvl_usd \u00d7 ' + m.base_multiple + ' \u00d7 (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 \u00d7 ' + m.growth_weight + ') \u00d7 (' + m.maturity_floor + ' + min(age_days, ' + m.maturity_days + ') / ' + m.maturity_days + ' \u00d7 ' + m.maturity_range + ') \u00d7 sector \u00d7 (1 + (min(chains, ' + m.chain_cap + ') \u2212 1) \u00d7 ' + m.chain_step + ') )'
       ),
-      el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. Sector reads the category (a lending market claims more of its book than a yield router does), and each chain past the first adds ' + m.chain_step + ' up to ' + m.chain_cap + '. The early radar is every pre-token protocol below the watchlist floor, by TVL, and the live-token protocols are set aside with their market caps shown.' })
+      el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. Sector reads the category (a lending market claims more of its book than a yield router does), and each chain past the first adds ' + m.chain_step + ' up to ' + m.chain_cap + '. The early radar is every pre-token protocol below the watchlist floor, by TVL, and the live-token protocols are set aside with their market caps shown.' }),
+      el('div', { class: 'weights' },
+        el('div', { class: 'weight' }, el('b', { text: 'TVL' }), el('span', { text: 'the base: what users already trust it with' })),
+        el('div', { class: 'weight' }, el('b', { text: '7d growth' }), el('span', { text: 'clamped to ' + m.growth_floor + '\u2026' + m.growth_cap + '%, weighted ' + m.growth_weight })),
+        el('div', { class: 'weight' }, el('b', { text: 'Age' }), el('span', { text: 'how long it has run with no token, capped at ' + m.maturity_days + ' days' })),
+        el('div', { class: 'weight' }, el('b', { text: 'Sector' }), el('span', { text: 'how much of TVL the category\u2019s token claims' })),
+        el('div', { class: 'weight' }, el('b', { text: 'Chains' }), el('span', { text: 'each past the first adds ' + m.chain_step + ', up to ' + m.chain_cap }))
+      )
     );
   }
 

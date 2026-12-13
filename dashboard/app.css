@@ -139,6 +139,13 @@ td.rank { color: var(--dim); font-weight: 700; width: 1%; }
 
 /* ---- the model panel -------------------------------------------------------------------------- */
 .model { padding: 18px; display: grid; gap: 12px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--sweep-dim); color: var(--sweep); background: rgba(67, 230, 160, 0.08); letter-spacing: 0.06em; }
+.weights { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.weight { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
+.weight b { color: var(--paper); font-size: 13px; }
+.weight span { color: var(--muted); font-size: 12.5px; }
+.live-dot::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--sweep); margin-right: 6px; vertical-align: middle; }
 .formula {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.7;
   padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
