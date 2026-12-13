@@ -110,6 +110,9 @@ export interface BoardRow {
   token_status: 'pre-token';
   age_days: number | null;
   implied_value_usd: number;
+  readiness: Readiness;
+  readiness_score: number;
+  readiness_reasons: string[];
   model: {
     base_multiple: number;
     growth_pct: number;
@@ -135,6 +138,9 @@ export interface RadarRow {
   listed_at: string | null;
   age_days: number | null;
   implied_value_usd: number;
+  readiness: Readiness;
+  readiness_score: number;
+  readiness_reasons: string[];
   growth_multiplier: number;
   maturity_multiplier: number;
   sector_multiplier: number;
@@ -239,6 +245,70 @@ export function impliedValue(
 /** DefiLlama's version-marker rule: a name ending in a release is a pool of another protocol. */
 const VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
 
+/** How close a protocol looks to a launch: what a reader does first. */
+export type Readiness = 'hot' | 'warm' | 'cold';
+
+/** One readiness call: the tier, the score behind it and the reasons a reader sees. */
+export interface ReadinessCall {
+  tier: Readiness;
+  score: number;
+  reasons: string[];
+}
+
+/**
+ * Launch readiness: a reader's sort of what to do first. It reads the same figures as the value model
+ * but answers a different question, how soon a position is worth opening rather than what a launch is
+ * worth: a protocol that grew this week, has run long enough to have a launch process, and still records
+ * no token is hotter than one that shrank or is brand new. The score runs 0 to 100, and the reasons are
+ * sentences a reader can act on.
+ */
+export function launchReadiness(p: SnapshotProtocol, age: number | null): ReadinessCall {
+  const reasons: string[] = [];
+  let score = 40;
+  const growth = p.change_7d;
+  if (growth === null) {
+    reasons.push('No seven-day change is reported, so the trend is unknown: treat it as flat.');
+  } else if (growth >= 10) {
+    score += 22;
+    reasons.push(`TVL grew ${growth.toFixed(2)}% this week: money is arriving, a launch window is more likely.`);
+  } else if (growth >= 0) {
+    score += 10;
+    reasons.push(`TVL is up ${growth.toFixed(2)}% this week: steady, not a spike.`);
+  } else if (growth >= -10) {
+    score -= 6;
+    reasons.push(`TVL is down ${Math.abs(growth).toFixed(2)}% this week: still open, but watch the trend.`);
+  } else {
+    score -= 18;
+    reasons.push(`TVL fell ${Math.abs(growth).toFixed(2)}% this week: farm later, after it stabilises.`);
+  }
+  if (age === null) {
+    reasons.push('No listing date is recorded, so the age is unknown.');
+  } else if (age >= 730) {
+    score += 18;
+    reasons.push(`Listed for ${Math.round(age / 365)} years with no token: a long record, so a launch process likely exists.`);
+  } else if (age >= 180) {
+    score += 10;
+    reasons.push(`Listed ${Math.round(age)} days ago with no token: mature enough to have a points program.`);
+  } else {
+    score -= 8;
+    reasons.push(`Listed only ${Math.round(age)} days ago: young, so expect no airdrop mechanics yet.`);
+  }
+  if (p.chains.length >= 2) {
+    score += 6;
+    reasons.push(`Counts on ${p.chains.length} chains: more places to farm, and more separate positions to keep.`);
+  }
+  if (p.tvl_usd >= 1_000_000_000) {
+    score += 8;
+    reasons.push('Over $1B of TVL: a launch would need a crowd, and its incentives would be large.');
+  } else if (p.tvl_usd < 100_000_000) {
+    score -= 4;
+    reasons.push('Under $100M of TVL: smaller incentives, but also a smaller book to move.');
+  }
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const tier: Readiness = clamped >= 65 ? 'hot' : clamped >= 45 ? 'warm' : 'cold';
+  return { tier, score: clamped, reasons };
+}
+
 /** Whether a protocol records no token at all. */
 export function isPreToken(p: SnapshotProtocol): boolean {
   return p.mcap_usd === null && p.gecko_id === null && p.symbol === null;
@@ -281,32 +351,38 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
       b.p.tvl_usd - a.p.tvl_usd ||
       (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0),
   );
-  return scored.map((s, i) => ({
-    rank: i + 1,
-    slug: s.p.slug,
-    name: s.p.name,
-    category: s.p.category,
-    chains: s.p.chains,
-    tvl_usd: s.p.tvl_usd,
-    change_7d: s.p.change_7d,
-    mcap_usd: s.p.mcap_usd,
-    listed_at: s.p.listed_at,
-    gecko_id: s.p.gecko_id,
-    symbol: s.p.symbol,
-    token_status: 'pre-token',
-    age_days: s.age,
-    implied_value_usd: s.implied,
-    model: {
-      base_multiple: model.base_multiple,
-      growth_pct: s.growthPct,
-      growth_multiplier: round4(s.growthMult),
-      maturity_multiplier: round4(s.maturityMult),
-      sector_multiplier: round4(s.sectorMult),
-      chain_multiplier: round4(s.chainMult),
+  return scored.map((s, i) => {
+    const ready = launchReadiness(s.p, s.age);
+    return {
+      rank: i + 1,
+      slug: s.p.slug,
+      name: s.p.name,
+      category: s.p.category,
+      chains: s.p.chains,
+      tvl_usd: s.p.tvl_usd,
+      change_7d: s.p.change_7d,
+      mcap_usd: s.p.mcap_usd,
+      listed_at: s.p.listed_at,
+      gecko_id: s.p.gecko_id,
+      symbol: s.p.symbol,
+      token_status: 'pre-token',
       age_days: s.age,
-    },
-    farm_steps: farmSteps(s.p, s.age).map(stepText),
-  }));
+      implied_value_usd: s.implied,
+      readiness: ready.tier,
+      readiness_score: ready.score,
+      readiness_reasons: ready.reasons,
+      model: {
+        base_multiple: model.base_multiple,
+        growth_pct: s.growthPct,
+        growth_multiplier: round4(s.growthMult),
+        maturity_multiplier: round4(s.maturityMult),
+        sector_multiplier: round4(s.sectorMult),
+        chain_multiplier: round4(s.chainMult),
+        age_days: s.age,
+      },
+      farm_steps: farmSteps(s.p, s.age).map(stepText),
+    };
+  });
 }
 
 const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
@@ -433,6 +509,9 @@ export function radarRow(row: BoardRow): RadarRow {
     listed_at: row.listed_at,
     age_days: row.age_days,
     implied_value_usd: row.implied_value_usd,
+    readiness: row.readiness,
+    readiness_score: row.readiness_score,
+    readiness_reasons: row.readiness_reasons,
     growth_multiplier: row.model.growth_multiplier,
     maturity_multiplier: row.model.maturity_multiplier,
     sector_multiplier: row.model.sector_multiplier,

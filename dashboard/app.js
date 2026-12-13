@@ -10,7 +10,7 @@
   var DATA = window.RADAR;
   if (!DATA) return;
   var app = document.getElementById('board');
-  var state = { q: '', category: 'all', chain: 'all', minTvl: 0, tab: 'board', sort: 'implied', dir: -1, selected: null };
+  var state = { q: '', category: 'all', chain: 'all', minTvl: 0, ready: 'all', tab: 'board', sort: 'implied', dir: -1, selected: null };
 
   var usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   function fmtUsd(n) {
@@ -138,6 +138,7 @@
       if (state.category !== 'all' && (r.category || 'Other') !== state.category) return false;
       if (state.chain !== 'all' && (r.chains || []).indexOf(state.chain) < 0) return false;
       if (state.minTvl > 0 && r.tvl_usd < state.minTvl) return false;
+      if (state.ready !== 'all' && r.readiness !== state.ready) return false;
       if (!q) return true;
       var hay = [r.name, r.slug, r.category, (r.chains || []).join(' ')].join(' ').toLowerCase();
       return hay.indexOf(q) >= 0;
@@ -241,6 +242,12 @@
       })
     );
     tvl.addEventListener('change', function () { state.minTvl = Number(tvl.value); render(); });
+    var ready = el('select', { id: 'ready', 'aria-label': 'Launch readiness' },
+      [['all', 'Any readiness'], ['hot', 'Hot: farm first'], ['warm', 'Warm: watch'], ['cold', 'Cold: wait']].map(function (o) {
+        return el('option', { value: o[0], text: o[1], selected: o[0] === state.ready ? 'selected' : null });
+      })
+    );
+    ready.addEventListener('change', function () { state.ready = ready.value; render(); });
     var boardTab = el('button', { type: 'button', class: 'seg' + (state.tab === 'board' ? ' on' : ''), 'aria-pressed': state.tab === 'board' ? 'true' : 'false', text: 'Pre-token board', onclick: function () { state.tab = 'board'; writeHash(); render(); } });
     var liveTab = el('button', { type: 'button', class: 'seg' + (state.tab === 'live' ? ' on' : ''), 'aria-pressed': state.tab === 'live' ? 'true' : 'false', text: 'Already trading', onclick: function () { state.tab = 'live'; writeHash(); render(); } });
     return el('div', { class: 'controls' },
@@ -248,6 +255,7 @@
       el('div', { class: 'field' }, el('label', { for: 'category', text: 'Category' }), select),
       el('div', { class: 'field' }, el('label', { for: 'chain', text: 'Chain' }), chainSel),
       el('div', { class: 'field' }, el('label', { for: 'tvl', text: 'TVL floor' }), tvl),
+      el('div', { class: 'field' }, el('label', { for: 'ready', text: 'Readiness' }), ready),
       el('div', { class: 'field' }, el('span', { class: 'sub', text: 'Token status' }), el('div', { class: 'seg-group' }, boardTab, liveTab)),
       el('span', { class: 'count', text: state.tab === 'board' ? filtered().length + ' of ' + DATA.rows.length + ' rows' : DATA.live.length + ' protocols' })
     );
@@ -289,6 +297,7 @@
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
         el('td', { class: 'num ' + growthClass, text: fmtPct(r.change_7d) }),
         el('td', { class: 'num', text: fmtAge(r.age_days) }),
+        el('td', null, el('span', { class: 'ready ' + r.readiness, title: 'Launch readiness ' + r.readiness_score + ' of 100', text: r.readiness })),
         el('td', null, el('div', { class: 'implied' },
           el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
           el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) })
@@ -306,6 +315,7 @@
             sortHeader('tvl', 'TVL', 'num'),
             sortHeader('growth', '7d', 'num'),
             sortHeader('age', 'Age', 'num'),
+            el('th', { scope: 'col', text: 'Readiness' }),
             sortHeader('implied', 'Implied value'),
             el('th', { scope: 'col', text: 'Plan' })
           )),
@@ -392,6 +402,11 @@
         el('div', { class: 'total' }, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
       ),
       el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(recomputed) + (recomputed === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
+    ));
+    dialog.appendChild(el('section', { class: 'detail-section' },
+      el('h3', { text: 'Launch readiness: ' + row.readiness + ' (' + row.readiness_score + ' of 100)' }),
+      el('ul', { class: 'reasons' }, (row.readiness_reasons || []).map(function (t) { return el('li', { text: t }); })),
+      el('p', { class: 'sub', text: 'Readiness answers a different question from implied value: not what a launch is worth, but how soon a position is worth opening, from the same snapshot figures.' })
     ));
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Farm plan' }),
